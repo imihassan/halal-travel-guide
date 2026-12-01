@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NOMINATIM, OVERPASS_ENDPOINTS } from './config';
 import type { HalalDetails, LatLon, Place, PlaceKind } from './types';
 
@@ -10,30 +11,76 @@ type OsmElement = {
   tags?: Record<string, string>;
 };
 
+/**
+ * Public Overpass servers are often busy, so we ask all of them at once and use
+ * the first good answer. Answers are cached on the device for a day.
+ */
 async function overpass(query: string): Promise<OsmElement[]> {
-  let lastError: unknown;
-  for (const url of OVERPASS_ENDPOINTS) {
+  const cacheKey = 'htg.osm.' + hash(query);
+  const cached = await readCache(cacheKey);
+  if (cached) return cached;
+  const controllers = OVERPASS_ENDPOINTS.map(() => new AbortController());
+  const attempts = OVERPASS_ENDPOINTS.map(async (url, i) => {
+    const timer = setTimeout(() => controllers[i].abort(), 45_000);
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'data=' + encodeURIComponent(query),
+        signal: controllers[i].signal,
       });
       if (!res.ok) throw new Error(`Overpass ${res.status}`);
       const json = await res.json();
-      return json.elements ?? [];
-    } catch (e) {
-      lastError = e;
+      if (!Array.isArray(json.elements)) throw new Error('Bad answer');
+      return { i, elements: json.elements as OsmElement[] };
+    } finally {
+      clearTimeout(timer);
     }
+  });
+  try {
+    const first = await firstSuccess(attempts);
+    controllers.forEach((c, i) => i !== first.i && c.abort());
+    writeCache(cacheKey, first.elements);
+    return first.elements;
+  } catch {
+    throw new Error('Map data is unavailable right now');
   }
-  throw lastError ?? new Error('Map data is unavailable right now');
+}
+
+function firstSuccess<T>(ps: Promise<T>[]): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let failed = 0;
+    ps.forEach((p) => p.then(resolve, () => ++failed === ps.length && reject(new Error('all failed'))));
+  });
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+async function readCache(key: string): Promise<OsmElement[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) return null;
+    const { at, elements } = JSON.parse(raw);
+    return Date.now() - at < DAY ? elements : null;
+  } catch {
+    return null;
+  }
+}
+function writeCache(key: string, elements: OsmElement[]) {
+  AsyncStorage.setItem(key, JSON.stringify({ at: Date.now(), elements })).catch(() => {});
+}
+function hash(s: string) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }
 
 const FOOD_AMENITY = 'restaurant|fast_food|cafe|food_court|ice_cream';
 const FOOD_SHOP = 'butcher|supermarket|convenience|deli|bakery|greengrocer|confectionery';
 
+const around = (c: LatLon, r: number) => `(around:${r},${c.lat.toFixed(3)},${c.lon.toFixed(3)})`;
+
 export async function fetchHalalFood(center: LatLon, radiusM: number): Promise<Place[]> {
-  const a = `(around:${radiusM},${center.lat},${center.lon})`;
+  const a = around(center, radiusM);
   const q = `[out:json][timeout:25];
 (
   nwr["diet:halal"~"^(yes|only)$"]["amenity"~"^(${FOOD_AMENITY})$"]${a};
@@ -46,7 +93,7 @@ out center tags 300;`;
 }
 
 export async function fetchMosques(center: LatLon, radiusM: number): Promise<Place[]> {
-  const a = `(around:${radiusM},${center.lat},${center.lon})`;
+  const a = around(center, radiusM);
   const q = `[out:json][timeout:25];
 (
   nwr["amenity"="place_of_worship"]["religion"="muslim"]${a};

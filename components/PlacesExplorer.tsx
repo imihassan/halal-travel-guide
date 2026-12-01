@@ -95,7 +95,7 @@ export default function PlacesExplorer({
       keyExtractor={(p) => p.key}
       contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 10, paddingBottom: 96 }}
       refreshControl={<RefreshControl refreshing={loading && places.length > 0} onRefresh={reload} />}
-      ListEmptyComponent={loading ? <Loading label="Finding places nearby…" /> : <Notice>{empty}</Notice>}
+      ListEmptyComponent={loading ? <Loading label="Finding places nearby… the first search in an area can take up to 20 seconds." /> : <Notice>{empty}</Notice>}
       renderItem={({ item }) => (
         <PlaceRow place={item} selected={wide && item.key === selected} onPress={() => (wide ? setSelected(item.key) : open(item))} />
       )}

@@ -13,9 +13,12 @@ export const DEFAULT_RADIUS_M = 5000;
 /** Fallback when location permission is refused: London. */
 export const FALLBACK_LOCATION = { lat: 51.5074, lon: -0.1278, label: 'London (default)' };
 
+/** Public OpenStreetMap query servers. They are asked at the same time and the fastest answer wins. */
 export const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
 ];
 export const NOMINATIM = 'https://nominatim.openstreetmap.org';
 
