@@ -5,6 +5,7 @@ import { DEFAULT_RADIUS_M } from '@/lib/config';
 import { TRUST_COLOR, trustOf } from '@/lib/halal';
 import { useLocation } from '@/lib/location';
 import { encodeKey } from '@/lib/store';
+import type { ProviderType } from '@/lib/providers';
 import { usePlaces, type PlaceWithDistance } from '@/lib/usePlaces';
 import LocationBar from './LocationBar';
 import PlaceRow from './PlaceRow';
@@ -12,12 +13,14 @@ import PlacesMap from './PlacesMap';
 import { Chip, Icon, Loading, Muted, Notice, Row, T, useTheme } from './ui';
 
 export type Filter = { id: string; label: string; test: (p: PlaceWithDistance) => boolean };
+export type Category = Filter & { providerType?: ProviderType; empty?: string };
 
 const RADII = [2000, 5000, 10000, 25000];
 
 export default function PlacesExplorer({
   kind,
   filters,
+  categories,
   empty,
   filterHint,
   header,
@@ -25,6 +28,8 @@ export default function PlacesExplorer({
 }: {
   kind: 'food' | 'mosques';
   filters: Filter[];
+  /** Top-level choice, e.g. Restaurants or Meat shops. */
+  categories?: Category[];
   empty: string;
   /** Shown when filters hide every place, to explain where that information comes from. */
   filterHint?: string;
@@ -36,7 +41,10 @@ export default function PlacesExplorer({
   const wide = width >= 900;
   const loc = useLocation();
   const [radius, setRadius] = useState(DEFAULT_RADIUS_M);
-  const { places, loading, error, reload } = usePlaces(kind, loc.center, radius);
+  const [categoryId, setCategoryId] = useState(categories?.[0]?.id);
+  const category = categories?.find((c) => c.id === categoryId);
+  const { places: all, loading, error, reload } = usePlaces(kind, loc.center, radius, category?.providerType);
+  const places = useMemo(() => (category ? all.filter(category.test) : all), [all, category]);
   const [active, setActive] = useState<string[]>([]);
   const [view, setView] = useState<'map' | 'list'>('list');
   const [selected, setSelected] = useState<string | null>(null);
@@ -51,7 +59,7 @@ export default function PlacesExplorer({
   );
   const markers = useMemo(
     () =>
-      shown.map((p) => ({
+      shown.filter((p) => !p.listOnly).map((p) => ({
         key: p.key,
         lat: p.lat,
         lon: p.lon,
@@ -69,6 +77,20 @@ export default function PlacesExplorer({
     <View style={{ gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, backgroundColor: t.background }}>
       <LocationBar />
       {header}
+      {categories ? (
+        <View style={{ flexDirection: 'row', backgroundColor: t.card, borderRadius: 12, borderWidth: 1, borderColor: t.border, padding: 3 }}>
+          {categories.map((c) => (
+            <Pressable
+              key={c.id}
+              onPress={() => setCategoryId(c.id)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: c.id === categoryId }}
+              style={{ flex: 1, height: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: c.id === categoryId ? t.tint : 'transparent' }}>
+              <T size={15} weight="600" color={c.id === categoryId ? t.onTint : t.text}>{c.label}</T>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {filters.map((f) => (
           <Chip
@@ -121,7 +143,7 @@ export default function PlacesExplorer({
             </Pressable>
           </View>
         ) : (
-          <Notice>{empty}</Notice>
+          <Notice>{category?.empty ?? empty}</Notice>
         )
       }
       renderItem={({ item }) => (

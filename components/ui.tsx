@@ -177,7 +177,7 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
   );
 }
 
-export function TrustBadge({ trust, small }: { trust: Trust; small?: boolean }) {
+export function TrustBadge({ trust, small, label }: { trust: Trust; small?: boolean; label?: string }) {
   const c = TRUST_COLOR[trust];
   return (
     <View
@@ -192,7 +192,7 @@ export function TrustBadge({ trust, small }: { trust: Trust; small?: boolean }) 
         backgroundColor: c + '1f',
       }}>
       {trust === 'certified' ? <Icon name="verified" size={small ? 12 : 14} color={c} /> : null}
-      <Text style={{ color: c, fontSize: small ? 12 : 13, fontWeight: '700' }}>{TRUST_LABEL[trust]}</Text>
+      <Text style={{ color: c, fontSize: small ? 12 : 13, fontWeight: '700' }}>{label ?? TRUST_LABEL[trust]}</Text>
     </View>
   );
 }

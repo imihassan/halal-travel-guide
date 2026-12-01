@@ -62,6 +62,11 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       PROJECT: halal-travel-guide
+      # Optional keys for Google / Foursquare / Yelp search (docs/PLACE_SOURCES.md).
+      # They are stored as Cloudflare secrets for functions/api/places.ts and never put in the website.
+      GOOGLE_PLACES_KEY: ${{ secrets.GOOGLE_PLACES_KEY }}
+      FOURSQUARE_KEY: ${{ secrets.FOURSQUARE_KEY }}
+      YELP_KEY: ${{ secrets.YELP_KEY }}
     steps:
       - name: Check Cloudflare settings
         id: check
@@ -98,4 +103,7 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         run: |
           npx --yes wrangler@4 pages project create "$PROJECT" --production-branch=main 2>/dev/null || true
+          for name in GOOGLE_PLACES_KEY FOURSQUARE_KEY YELP_KEY; do
+            if [ -n "${!name}" ]; then printf '%s' "${!name}" | npx --yes wrangler@4 pages secret put "$name" --project-name="$PROJECT" >/dev/null && echo "Set $name"; fi
+          done
           npx --yes wrangler@4 pages deploy dist --project-name="$PROJECT" --branch=main --commit-dirty=true

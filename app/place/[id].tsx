@@ -5,7 +5,7 @@ import { Button, Card, Divider, H, Icon, Loading, Muted, Notice, Row, Screen, St
 import { useAuth } from '@/lib/auth';
 import { backend } from '@/lib/backend';
 import { directionsUrl, distanceM, formatDistance } from '@/lib/geo';
-import { isExpired, trustOf, trustSummary, whatIsHalal } from '@/lib/halal';
+import { certifierSite, isExpired, PROVIDERS, trustLabel, trustOf, trustSummary, whatIsHalal } from '@/lib/halal';
 import { useLocation } from '@/lib/location';
 import { fetchOsmPlace } from '@/lib/osm';
 import { decodeKey, recall, updatePlace } from '@/lib/store';
@@ -15,7 +15,7 @@ const SOURCE_TITLE: Record<HalalSource['type'], string> = {
   certifier: 'Halal certificate',
   owner: 'Owner declaration',
   community: 'Community',
-  import: 'Imported listing',
+  import: 'Listing',
 };
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
@@ -102,7 +102,7 @@ export default function PlaceScreen() {
         <Card>
           <Row style={{ justifyContent: 'space-between' }}>
             <H size={18}>Is it halal?</H>
-            <TrustBadge trust={trust} />
+            <TrustBadge trust={trust} label={trustLabel(place)} />
           </Row>
           <T>{trustSummary(place)}</T>
           {place.muslimOwned ? <T size={14}>Muslim-owned</T> : null}
@@ -198,6 +198,11 @@ export default function PlaceScreen() {
         ))}
       </Card>
 
+      {place.sources.some((s) => PROVIDERS.includes(s.certifier ?? '')) ? (
+        <Muted size={12}>
+          Some details come from {[...new Set(place.sources.filter((s) => PROVIDERS.includes(s.certifier ?? '')).map((s) => s.certifier))].join(', ')}.
+        </Muted>
+      ) : null}
       {place.key.startsWith('osm/') ? (
         <Muted size={12}>
           Listing from OpenStreetMap. Wrong details? You can fix them for everyone at openstreetmap.org.
@@ -227,6 +232,16 @@ function SourceItem({ s }: { s: HalalSource }) {
         </T>
       ) : null}
       {s.note ? <Muted size={13}>{s.note}</Muted> : null}
+      {s.url ? (
+        <Pressable onPress={() => Linking.openURL(s.url!)}>
+          <T size={14} color={t.tint} weight="600">View on {s.certifier}</T>
+        </Pressable>
+      ) : null}
+      {s.type === 'certifier' && certifierSite(s.certifier) ? (
+        <Pressable onPress={() => Linking.openURL(certifierSite(s.certifier)!.url)}>
+          <T size={14} color={t.tint} weight="600">Check with {certifierSite(s.certifier)!.name} directly</T>
+        </Pressable>
+      ) : null}
       {s.documentUrl ? (
         <Pressable onPress={() => Linking.openURL(s.documentUrl!)}>
           <T size={14} color={t.tint} weight="600">View certificate</T>

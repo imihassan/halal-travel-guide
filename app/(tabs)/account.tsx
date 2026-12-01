@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { Button, Card, H, Icon, Muted, Notice, Row, Screen, T, TrustBadge, useTheme } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { backend } from '@/lib/backend';
-import { trustOf } from '@/lib/halal';
+import { trustOf, type Trust } from '@/lib/halal';
 import { encodeKey, remember } from '@/lib/store';
 import type { Place } from '@/lib/types';
 
@@ -73,7 +73,21 @@ export default function Account() {
 
       <Card>
         <H size={18}>Where the information comes from</H>
-        <T size={14}>Restaurants, mosques and prayer rooms come from OpenStreetMap, a map made by volunteers. Each place shows who says it is halal: a certifier, the owner, or travellers like you. Always check for yourself when in doubt.</T>
+        <T size={14}>Places come from OpenStreetMap (a map made by volunteers), plus searches on Google, Foursquare and Yelp, plus places added by owners and travellers. Each place shows who says it is halal:</T>
+        {[
+          ['certified', 'A halal certifier, with certificate number and expiry'],
+          ['owner', 'The owner, with their certificate'],
+          ['community', 'Travellers who visited and confirmed it'],
+          ['listed', 'Found by searching "halal" on Google, Foursquare or Yelp (shown as "From Google" etc.)'],
+          ['unverified', 'Tagged halal on OpenStreetMap by a volunteer'],
+          ['possible', 'Name or cuisine suggests halal: ask before ordering'],
+        ].map(([k, d]) => (
+          <Row key={k} style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+            <View style={{ width: 150 }}><TrustBadge trust={k as Trust} small /></View>
+            <T size={13} style={{ flex: 1 }}>{d}</T>
+          </Row>
+        ))}
+        <Muted size={12}>Always check for yourself when in doubt.</Muted>
         <Muted size={12}>Map data © OpenStreetMap contributors.</Muted>
       </Card>
       {backend.mode === 'local' ? <Notice>Demo mode: accounts and contributions are kept on this device only.</Notice> : null}

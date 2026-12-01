@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { backend } from './backend';
 import { distanceM } from './geo';
 import { fetchHalalFood, fetchMosques } from './osm';
+import { fetchListings, mergeListings, type ProviderType } from './providers';
 import { onPlacesChange, recall, remember } from './store';
 import type { LatLon, Place } from './types';
 
 export type PlaceWithDistance = Place & { distance: number };
 
 /** Loads places around `center` from OpenStreetMap, plus places and halal info added by users. */
-export function usePlaces(kind: 'food' | 'mosques', center: LatLon, radiusM: number) {
+export function usePlaces(kind: 'food' | 'mosques', center: LatLon, radiusM: number, providerType?: ProviderType) {
   const [places, setPlaces] = useState<PlaceWithDistance[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -27,10 +28,11 @@ export function usePlaces(kind: 'food' | 'mosques', center: LatLon, radiusM: num
         }),
         backend.getUserPlaces(center, radiusM).catch(() => [] as Place[]),
       ]);
+      const listings = providerType ? await fetchListings(center, radiusM, providerType).catch(() => [] as Place[]) : [];
       const isMosque = (p: Place) => p.kind === 'mosque' || p.kind === 'prayer_room';
       const userPlaces = mine.filter((p) => (kind === 'mosques' ? isMosque(p) : !isMosque(p)));
       const community = await backend.getCommunity(osm.map((p) => p.key)).catch(() => ({}) as Record<string, never>);
-      const merged = [
+      const merged = mergeListings([
         ...userPlaces,
         ...osm.map((p) => {
           const c = community[p.key];
@@ -43,14 +45,14 @@ export function usePlaces(kind: 'food' | 'mosques', center: LatLon, radiusM: num
             stats: c.stats,
           };
         }),
-      ];
+      ], listings);
       remember(merged);
       if (id !== req.current) return;
       setPlaces(merged.map((p) => ({ ...p, distance: distanceM(center, p) })).sort((a, b) => a.distance - b.distance));
     } finally {
       if (id === req.current) setLoading(false);
     }
-  }, [kind, center.lat, center.lon, radiusM]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kind, center.lat, center.lon, radiusM, providerType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load();

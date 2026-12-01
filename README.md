@@ -7,13 +7,16 @@ One codebase for **web**, **Android** and **iPhone**, built with Expo (React Nat
 
 ## Features
 
-- **Halal food map and list** near you or in any city you search, from OpenStreetMap.
-  Filters: certified, Muslim-owned, fully halal, halal options, no alcohol, confirmed by users.
+- **Halal restaurants and halal meat shops** (butchers and grocers) near you or in any city you search.
+  Sources: OpenStreetMap, optional Google Places, Foursquare and Yelp search (keys kept on the server, see
+  [docs/PLACE_SOURCES.md](docs/PLACE_SOURCES.md)), and places added by owners and travellers.
+  Filters: certified, owner says, user confirmed, Muslim-owned, fully halal, halal options, no alcohol.
 - **Halal source transparency.** Every place shows *who says it is halal*:
   - a certifier (HMC, HFA, IFANCA, JAKIM, MUIS…) with certificate number, expiry date and a photo of the certificate
   - the owner, with an uploaded certificate
   - travellers who confirmed it, with their name, the date and a note
-  - or an unverified import from OpenStreetMap
+  - a listing found by searching "halal" on Google, Foursquare or Yelp
+  - a volunteer's halal tag on OpenStreetMap, or "maybe halal" when only the name or cuisine suggests it
   
   It also records *what* is halal: everything or some options, which meat (e.g. chicken only), and whether alcohol or pork is served.
 - **Prayer times** calculated on the device (no internet needed), with the usual method picked automatically per country, Hanafi/standard Asr, today and tomorrow, and a countdown to the next prayer.
@@ -50,6 +53,8 @@ lib/                 data and logic
   prayer.ts          prayer times and Qibla (adhan library)
   halal.ts           trust levels: certified / owner / community / unverified
   backend/           Supabase backend and the on-device demo backend
+functions/api/       server-side search on Google, Foursquare and Yelp (Cloudflare Pages Function)
+scripts/             weekly OpenStreetMap download into map tiles
 supabase/schema.sql  database tables, security rules and storage
 docs/                setup and store release guides
 ```

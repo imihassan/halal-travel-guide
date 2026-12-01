@@ -24,6 +24,8 @@ export type HalalSource = {
   documentUrl?: string | null;
   note?: string | null;
   submittedBy?: string | null;
+  /** Link to the listing on the provider's site (Google Maps, Foursquare, Yelp). */
+  url?: string | null;
   createdAt: string;
 };
 
@@ -83,6 +85,8 @@ export type Place = {
   muslimOwned: boolean | null;
   /** Not tagged halal, but likely: its name mentions halal, or its cuisine is usually halal. */
   possible?: 'name' | 'description' | 'cuisine';
+  /** Found only on Google: their terms do not allow showing it on a non-Google map, so it is list-only. */
+  listOnly?: boolean;
   details: HalalDetails;
   sources: HalalSource[];
   /** Community stats, filled in from the backend. */

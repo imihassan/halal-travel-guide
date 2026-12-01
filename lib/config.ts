@@ -31,3 +31,6 @@ export const TILE_URL = process.env.EXPO_PUBLIC_TILE_URL || 'https://tile.openst
 
 /** Pre-downloaded OpenStreetMap tiles published with the website (scripts/build-osm-data.mjs). */
 export const OSM_DATA_URL = process.env.EXPO_PUBLIC_OSM_DATA_URL || 'https://imihassan.github.io/halal-travel-guide/osm';
+
+/** Our server that searches Google, Foursquare and Yelp (functions/api/places.ts on Cloudflare Pages). */
+export const PLACES_API_URL = process.env.EXPO_PUBLIC_PLACES_API_URL ?? 'https://halal-travel-guide.pages.dev/api/places';

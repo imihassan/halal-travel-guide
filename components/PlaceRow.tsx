@@ -1,6 +1,6 @@
 import { Pressable, View } from 'react-native';
 import { formatDistance } from '@/lib/geo';
-import { trustOf, trustSummary } from '@/lib/halal';
+import { trustLabel, trustOf, trustSummary } from '@/lib/halal';
 import type { PlaceWithDistance } from '@/lib/usePlaces';
 import { Muted, Row, Stars, T, TrustBadge, useTheme } from './ui';
 
@@ -39,7 +39,7 @@ export default function PlaceRow({ place, onPress, selected }: { place: PlaceWit
       {isFood ? (
         <View style={{ gap: 4 }}>
           <Row>
-            <TrustBadge trust={trustOf(place)} small />
+            <TrustBadge trust={trustOf(place)} label={trustLabel(place)} small />
             {place.details.level === 'fully_halal' ? <Muted size={12}>Fully halal</Muted> : null}
             {place.details.level === 'halal_options' ? <Muted size={12}>Halal options</Muted> : null}
           </Row>
