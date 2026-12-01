@@ -77,6 +77,24 @@ function hash(s: string) {
 
 const FOOD_AMENITY = 'restaurant|fast_food|cafe|food_court|ice_cream';
 const FOOD_SHOP = 'butcher|supermarket|convenience|deli|bakery|greengrocer|confectionery';
+/** Words in a name that suggest halal food. */
+export const HALAL_WORDS = 'halal|helal|halaal|hallal|حلال|zabiha|zabihah';
+/** Cuisines that are very often halal. Places found this way are shown as "Maybe halal". */
+export const LIKELY_HALAL_CUISINE =
+  'kebab|doner|döner|shawarma|falafel|turkish|lebanese|syrian|afghan|pakistani|bangladeshi|persian|iranian|arab|middle_eastern|iraqi|yemeni|somali|egyptian|moroccan|palestinian|jordanian|uzbek|kurdish|sudanese|malaysian|indonesian|mandi|biryani|halal';
+
+/** Overpass statements for halal food, shared with scripts/build-osm-data.mjs. */
+export function foodStatements(a: string) {
+  return `
+  nwr["diet:halal"~"^(yes|only)$"]["amenity"~"^(${FOOD_AMENITY})$"]${a};
+  nwr["diet:halal"~"^(yes|only)$"]["shop"~"^(${FOOD_SHOP})$"]${a};
+  nwr["halal"~"^(yes|only)$"]["amenity"~"^(${FOOD_AMENITY})$"]${a};
+  nwr["halal"~"^(yes|only)$"]["shop"~"^(${FOOD_SHOP})$"]${a};
+  nwr["amenity"~"^(${FOOD_AMENITY})$"]["name"~"${HALAL_WORDS}",i]${a};
+  nwr["shop"~"^(${FOOD_SHOP})$"]["name"~"${HALAL_WORDS}",i]${a};
+  nwr["amenity"~"^(${FOOD_AMENITY})$"]["description"~"halal",i]${a};
+  nwr["amenity"~"^(restaurant|fast_food|food_court)$"]["cuisine"~"${LIKELY_HALAL_CUISINE}",i]${a};`;
+}
 
 const around = (c: LatLon, r: number) => `(around:${r},${c.lat.toFixed(3)},${c.lon.toFixed(3)})`;
 
@@ -139,11 +157,7 @@ export async function fetchHalalFood(center: LatLon, radiusM: number): Promise<P
   if (fast) return fast;
   const a = around(center, radiusM);
   const q = `[out:json][timeout:25];
-(
-  nwr["diet:halal"~"^(yes|only)$"]["amenity"~"^(${FOOD_AMENITY})$"]${a};
-  nwr["diet:halal"~"^(yes|only)$"]["shop"~"^(${FOOD_SHOP})$"]${a};
-  nwr["halal"~"^(yes|only)$"]["amenity"~"^(${FOOD_AMENITY})$"]${a};
-  nwr["halal"~"^(yes|only)$"]["shop"~"^(${FOOD_SHOP})$"]${a};
+(${foodStatements(a)}
 );
 out center tags 300;`;
   return dedupe((await overpass(q)).map(toPlace).filter(Boolean) as Place[]);
@@ -203,6 +217,7 @@ function toPlace(el: OsmElement): Place | null {
   if (lat == null || lon == null) return null;
   const kind = kindOf(t);
   const halalTag = t['diet:halal'] ?? t.halal;
+  if (halalTag === 'no') return null;
   const isFood = kind !== 'mosque' && kind !== 'prayer_room';
   const details: HalalDetails = {
     level: !isFood ? 'unknown' : halalTag === 'only' ? 'fully_halal' : halalTag === 'yes' ? 'halal_options' : 'unknown',
@@ -213,6 +228,14 @@ function toPlace(el: OsmElement): Place | null {
   };
   const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' ');
   const certifier = t['halal:certification'] ?? t['certification:halal'] ?? t['diet:halal:certification'];
+  const possible: Place['possible'] =
+    !isFood || halalTag === 'yes' || halalTag === 'only' || certifier
+      ? undefined
+      : new RegExp(HALAL_WORDS, 'i').test(t.name ?? '')
+        ? 'name'
+        : /halal/i.test(t.description ?? '')
+          ? 'description'
+          : 'cuisine';
   return {
     key: `osm/${el.type}/${el.id}`,
     kind,
@@ -227,6 +250,7 @@ function toPlace(el: OsmElement): Place | null {
     serviceTimes: t.service_times,
     muslimOwned: null,
     details,
+    possible,
     sources: isFood
       ? [
           ...(certifier
@@ -246,7 +270,13 @@ function toPlace(el: OsmElement): Place | null {
             certifier: 'OpenStreetMap',
             note: certifier
               ? `OpenStreetMap mappers say this place is certified by ${certifier}. Not checked by us.`
-              : halalTag === 'only'
+              : possible === 'name'
+                ? 'Not tagged as halal on OpenStreetMap. Listed because its name mentions halal. Please confirm if you visit.'
+                : possible === 'description'
+                  ? 'Not tagged as halal on OpenStreetMap. Listed because its description mentions halal. Please confirm if you visit.'
+                  : possible === 'cuisine'
+                    ? `Not tagged as halal on OpenStreetMap. Listed because ${t.cuisine?.replace(/_/g, ' ').replace(/;/g, ', ')} food is often halal. Ask the staff before ordering.`
+                    : halalTag === 'only'
                 ? 'OpenStreetMap mappers tagged this place as fully halal. Not checked by us.'
                 : 'OpenStreetMap mappers tagged this place as having halal options. Not checked by us.',
             createdAt: new Date(0).toISOString(),

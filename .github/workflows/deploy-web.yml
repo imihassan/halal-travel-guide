@@ -84,6 +84,14 @@ jobs:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_TILE_URL: ${{ vars.EXPO_PUBLIC_TILE_URL }}
+      # Cloudflare skips folders named node_modules when uploading, which would drop the icon font.
+      - name: Move bundled assets out of node_modules folders
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          if [ -d dist/assets/node_modules ]; then
+            mv dist/assets/node_modules dist/assets/nm
+            grep -rl 'assets/node_modules/' dist | xargs -r sed -i 's#assets/node_modules/#assets/nm/#g'
+          fi
       # Cloudflare Pages opens index.html for any unknown path when there is no 404.html,
       # so links like /place/... work. Map data tiles are read from the GitHub Pages copy.
       - name: Deploy to Cloudflare Pages

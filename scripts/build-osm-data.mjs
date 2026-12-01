@@ -17,6 +17,10 @@ const BOX = 20; // degrees; boxes that fail are split into four smaller ones
 
 const FOOD_AMENITY = 'restaurant|fast_food|cafe|food_court|ice_cream';
 const FOOD_SHOP = 'butcher|supermarket|convenience|deli|bakery|greengrocer|confectionery';
+// Keep in sync with foodStatements() in lib/osm.ts.
+const HALAL_WORDS = 'halal|helal|halaal|hallal|حلال|zabiha|zabihah';
+const LIKELY_HALAL_CUISINE =
+  'kebab|doner|döner|shawarma|falafel|turkish|lebanese|syrian|afghan|pakistani|bangladeshi|persian|iranian|arab|middle_eastern|iraqi|yemeni|somali|egyptian|moroccan|palestinian|jordanian|uzbek|kurdish|sudanese|malaysian|indonesian|mandi|biryani|halal';
 const QUERIES = {
   food: (b) => `[out:json][timeout:600][maxsize:1073741824][bbox:${b}];
 (
@@ -24,6 +28,10 @@ const QUERIES = {
   nwr["diet:halal"~"^(yes|only)$"]["shop"~"^(${FOOD_SHOP})$"];
   nwr["halal"~"^(yes|only)$"]["amenity"~"^(${FOOD_AMENITY})$"];
   nwr["halal"~"^(yes|only)$"]["shop"~"^(${FOOD_SHOP})$"];
+  nwr["amenity"~"^(${FOOD_AMENITY})$"]["name"~"${HALAL_WORDS}",i];
+  nwr["shop"~"^(${FOOD_SHOP})$"]["name"~"${HALAL_WORDS}",i];
+  nwr["amenity"~"^(${FOOD_AMENITY})$"]["description"~"halal",i];
+  nwr["amenity"~"^(restaurant|fast_food|food_court)$"]["cuisine"~"${LIKELY_HALAL_CUISINE}",i];
 );
 out center tags;`,
   mosques: (b) => `[out:json][timeout:600][maxsize:1073741824][bbox:${b}];
@@ -41,7 +49,7 @@ const KEEP = new Set([
   'website', 'contact:website', 'opening_hours', 'service_times', 'drink:alcohol',
   'alcohol', 'diet:pork', 'halal:certification', 'certification:halal',
   'diet:halal:certification', 'diet:halal:description', 'religion', 'building',
-  'level', 'indoor',
+  'level', 'indoor', 'description',
 ]);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

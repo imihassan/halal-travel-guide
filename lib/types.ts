@@ -81,6 +81,8 @@ export type Place = {
   /** OSM service_times for mosques, raw. */
   serviceTimes?: string;
   muslimOwned: boolean | null;
+  /** Not tagged halal, but likely: its name mentions halal, or its cuisine is usually halal. */
+  possible?: 'name' | 'description' | 'cuisine';
   details: HalalDetails;
   sources: HalalSource[];
   /** Community stats, filled in from the backend. */

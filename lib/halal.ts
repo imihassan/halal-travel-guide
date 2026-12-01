@@ -1,12 +1,13 @@
 import type { HalalSource, Place } from './types';
 
-export type Trust = 'certified' | 'owner' | 'community' | 'unverified' | 'disputed';
+export type Trust = 'certified' | 'owner' | 'community' | 'unverified' | 'possible' | 'disputed';
 
 export const TRUST_LABEL: Record<Trust, string> = {
   certified: 'Certified',
   owner: 'Owner declared',
   community: 'Community confirmed',
   unverified: 'Unverified',
+  possible: 'Maybe halal',
   disputed: 'Disputed',
 };
 
@@ -15,6 +16,7 @@ export const TRUST_COLOR: Record<Trust, string> = {
   owner: '#0b7285',
   community: '#3858c4',
   unverified: '#7a7f87',
+  possible: '#b7791f',
   disputed: '#c0392b',
 };
 
@@ -35,7 +37,7 @@ export function trustOf(place: Place): Trust {
   const confirms = place.stats?.confirmCount ?? 0;
   if (notHalal > 0 && notHalal >= confirms) return 'disputed';
   if (confirms > 0) return 'community';
-  return 'unverified';
+  return place.possible ? 'possible' : 'unverified';
 }
 
 export function trustSummary(place: Place): string {
@@ -48,6 +50,12 @@ export function trustSummary(place: Place): string {
     return `${n} ${n === 1 ? 'person confirms' : 'people confirm'} halal`;
   }
   if (t === 'disputed') return 'Users disagree, check before eating';
+  if (t === 'possible')
+    return place.possible === 'name'
+      ? 'Name mentions halal, not confirmed yet'
+      : place.possible === 'description'
+        ? 'Description mentions halal, not confirmed yet'
+        : `${place.cuisine ? place.cuisine[0].toUpperCase() + place.cuisine.slice(1) : 'This'} food is often halal. Ask before ordering`;
   const imp = place.sources.find((s) => s.type === 'import');
   return imp ? `From ${imp.certifier}, not checked yet` : 'Not checked yet';
 }

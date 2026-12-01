@@ -1,7 +1,8 @@
 import PlacesExplorer, { type Filter } from '@/components/PlacesExplorer';
-import { activeCertifier } from '@/lib/halal';
+import { activeCertifier, trustOf } from '@/lib/halal';
 
 const FILTERS: Filter[] = [
+  { id: 'tagged', label: 'Hide "maybe halal"', test: (p) => trustOf(p) !== 'possible' },
   { id: 'certified', label: 'Certified', test: (p) => !!activeCertifier(p) },
   { id: 'muslim', label: 'Muslim-owned', test: (p) => p.muslimOwned === true },
   { id: 'fully', label: 'Fully halal', test: (p) => p.details.level === 'fully_halal' },
