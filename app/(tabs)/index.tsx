@@ -1,0 +1,21 @@
+import PlacesExplorer, { type Filter } from '@/components/PlacesExplorer';
+import { activeCertifier } from '@/lib/halal';
+
+const FILTERS: Filter[] = [
+  { id: 'certified', label: 'Certified', test: (p) => !!activeCertifier(p) },
+  { id: 'muslim', label: 'Muslim-owned', test: (p) => p.muslimOwned === true },
+  { id: 'fully', label: 'Fully halal', test: (p) => p.details.level === 'fully_halal' },
+  { id: 'options', label: 'Halal options', test: (p) => p.details.level === 'halal_options' },
+  { id: 'noalcohol', label: 'No alcohol', test: (p) => p.details.alcoholServed === false },
+  { id: 'confirmed', label: 'Confirmed by users', test: (p) => (p.stats?.confirmCount ?? 0) > 0 },
+];
+
+export default function FoodScreen() {
+  return (
+    <PlacesExplorer
+      kind="food"
+      filters={FILTERS}
+      empty="No halal places found here yet. Try a bigger distance, another city, or add one you know."
+    />
+  );
+}

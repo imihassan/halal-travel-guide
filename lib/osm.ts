@@ -1,0 +1,171 @@
+import { NOMINATIM, OVERPASS_ENDPOINTS } from './config';
+import type { HalalDetails, LatLon, Place, PlaceKind } from './types';
+
+type OsmElement = {
+  type: 'node' | 'way' | 'relation';
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: Record<string, string>;
+};
+
+async function overpass(query: string): Promise<OsmElement[]> {
+  let lastError: unknown;
+  for (const url of OVERPASS_ENDPOINTS) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+      });
+      if (!res.ok) throw new Error(`Overpass ${res.status}`);
+      const json = await res.json();
+      return json.elements ?? [];
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError ?? new Error('Map data is unavailable right now');
+}
+
+const FOOD_AMENITY = 'restaurant|fast_food|cafe|food_court|ice_cream';
+const FOOD_SHOP = 'butcher|supermarket|convenience|deli|bakery|greengrocer|confectionery';
+
+export async function fetchHalalFood(center: LatLon, radiusM: number): Promise<Place[]> {
+  const a = `(around:${radiusM},${center.lat},${center.lon})`;
+  const q = `[out:json][timeout:25];
+(
+  nwr["diet:halal"~"^(yes|only)$"]["amenity"~"^(${FOOD_AMENITY})$"]${a};
+  nwr["diet:halal"~"^(yes|only)$"]["shop"~"^(${FOOD_SHOP})$"]${a};
+  nwr["halal"~"^(yes|only)$"]["amenity"~"^(${FOOD_AMENITY})$"]${a};
+  nwr["halal"~"^(yes|only)$"]["shop"~"^(${FOOD_SHOP})$"]${a};
+);
+out center tags 300;`;
+  return dedupe((await overpass(q)).map(toPlace).filter(Boolean) as Place[]);
+}
+
+export async function fetchMosques(center: LatLon, radiusM: number): Promise<Place[]> {
+  const a = `(around:${radiusM},${center.lat},${center.lon})`;
+  const q = `[out:json][timeout:25];
+(
+  nwr["amenity"="place_of_worship"]["religion"="muslim"]${a};
+  nwr["amenity"="place_of_worship"]["religion"="multifaith"]${a};
+);
+out center tags 300;`;
+  return dedupe((await overpass(q)).map(toPlace).filter(Boolean) as Place[]);
+}
+
+/** Fetch a single OSM element by key, e.g. "osm/node/123". */
+export async function fetchOsmPlace(key: string): Promise<Place | null> {
+  const [, type, id] = key.split('/');
+  if (!type || !id) return null;
+  const els = await overpass(`[out:json][timeout:25];${type}(${id});out center tags;`);
+  return els[0] ? toPlace(els[0]) : null;
+}
+
+function dedupe(places: Place[]) {
+  const seen = new Set<string>();
+  return places.filter((p) => (seen.has(p.key) ? false : (seen.add(p.key), true)));
+}
+
+function kindOf(t: Record<string, string>): PlaceKind {
+  if (t.amenity === 'place_of_worship') {
+    const n = (t.name ?? '').toLowerCase();
+    if (t.building === 'mosque' || /mosque|masjid|jami|cami|mesjid/.test(n)) return 'mosque';
+    if (t.religion === 'multifaith' || t.building === 'no' || t.level || t.indoor || /prayer|musall?a|surau/.test(n))
+      return 'prayer_room';
+    return 'mosque';
+  }
+  if (t.shop === 'butcher') return 'butcher';
+  if (t.shop) return 'shop';
+  if (t.amenity === 'fast_food') return 'fast_food';
+  if (t.amenity === 'cafe' || t.amenity === 'ice_cream') return 'cafe';
+  return 'restaurant';
+}
+
+function yesNo(v?: string): boolean | null {
+  if (!v) return null;
+  if (v === 'no') return false;
+  return true;
+}
+
+function toPlace(el: OsmElement): Place | null {
+  const t = el.tags ?? {};
+  const lat = el.lat ?? el.center?.lat;
+  const lon = el.lon ?? el.center?.lon;
+  if (lat == null || lon == null) return null;
+  const kind = kindOf(t);
+  const halalTag = t['diet:halal'] ?? t.halal;
+  const isFood = kind !== 'mosque' && kind !== 'prayer_room';
+  const details: HalalDetails = {
+    level: !isFood ? 'unknown' : halalTag === 'only' ? 'fully_halal' : halalTag === 'yes' ? 'halal_options' : 'unknown',
+    halalMeats: [],
+    alcoholServed: yesNo(t['drink:alcohol'] ?? t['alcohol']),
+    porkServed: t['diet:pork'] ? t['diet:pork'] !== 'no' : null,
+    note: t['diet:halal:description'] ?? null,
+  };
+  const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' ');
+  const certifier = t['halal:certification'] ?? t['certification:halal'] ?? t['diet:halal:certification'];
+  return {
+    key: `osm/${el.type}/${el.id}`,
+    kind,
+    name: t.name ?? t['name:en'] ?? (kind === 'prayer_room' ? 'Prayer room' : kind === 'mosque' ? 'Mosque' : 'Unnamed place'),
+    lat,
+    lon,
+    address: addr || undefined,
+    cuisine: t.cuisine?.replace(/_/g, ' ').replace(/;/g, ', '),
+    phone: t.phone ?? t['contact:phone'],
+    website: t.website ?? t['contact:website'],
+    openingHours: t.opening_hours,
+    serviceTimes: t.service_times,
+    muslimOwned: null,
+    details,
+    sources: isFood
+      ? [
+          {
+            id: `import-${el.type}-${el.id}`,
+            type: 'import',
+            certifier: 'OpenStreetMap',
+            note: certifier
+              ? `OpenStreetMap mappers say this place is certified by ${certifier}. Not checked by us.`
+              : halalTag === 'only'
+                ? 'OpenStreetMap mappers tagged this place as fully halal. Not checked by us.'
+                : 'OpenStreetMap mappers tagged this place as having halal options. Not checked by us.',
+            createdAt: new Date(0).toISOString(),
+          },
+        ]
+      : [],
+  };
+}
+
+export type GeoResult = { label: string; lat: number; lon: number; countryCode?: string };
+
+export async function searchCity(query: string): Promise<GeoResult[]> {
+  const res = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=6&addressdetails=1&q=${encodeURIComponent(query)}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as any[];
+  return json.map((r) => ({
+    label: r.display_name as string,
+    lat: Number(r.lat),
+    lon: Number(r.lon),
+    countryCode: r.address?.country_code?.toUpperCase(),
+  }));
+}
+
+export async function reverseGeocode(p: LatLon): Promise<{ label: string; countryCode?: string } | null> {
+  try {
+    const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=10&lat=${p.lat}&lon=${p.lon}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const r = await res.json();
+    const a = r.address ?? {};
+    const city = a.city ?? a.town ?? a.village ?? a.county ?? a.state;
+    return { label: [city, a.country].filter(Boolean).join(', '), countryCode: a.country_code?.toUpperCase() };
+  } catch {
+    return null;
+  }
+}
