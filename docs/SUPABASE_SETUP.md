@@ -11,7 +11,7 @@ Supabase is the online database and login service. The free plan is enough to la
    The anon key is designed to be public; the database rules in `schema.sql` protect the data.
 5. **Authentication → URL Configuration**:
    - Site URL: `https://imihassan.github.io/halal-travel-guide/`
-   - Redirect URLs: add `https://imihassan.github.io/halal-travel-guide/**` and `halaltravelguide://**`
+   - Redirect URLs: add `https://imihassan.github.io/halal-travel-guide/**`, `https://halal-travel-guide.pages.dev/**` and `halaltravelguide://**`
 6. **Authentication → Providers**:
    - **Email** is on by default.
    - **Google**: create an OAuth client in Google Cloud Console (APIs & Services → Credentials), add the callback URL Supabase shows you, then paste the client ID and secret into Supabase.

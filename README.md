@@ -56,7 +56,7 @@ docs/                setup and store release guides
 
 ## Releasing
 
-- Web: every push to `main` builds and publishes to GitHub Pages (`.github/workflows/deploy-web.yml`).
+- Web: every push to `main` builds and publishes to GitHub Pages and Cloudflare Pages (`.github/workflows/deploy-web.yml`, setup in [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md)).
 - Android and iPhone: see [docs/STORE_RELEASE.md](docs/STORE_RELEASE.md).
 
 ## Data and credits
