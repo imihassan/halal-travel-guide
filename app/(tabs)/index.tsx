@@ -16,6 +16,7 @@ export default function FoodScreen() {
       kind="food"
       filters={FILTERS}
       empty="No halal places found here yet. Try a bigger distance, another city, or add one you know."
+      filterHint="Certificates and Muslim-owned details are added by owners and travellers, so many places don't have them yet. Open a place to add what you know."
     />
   );
 }

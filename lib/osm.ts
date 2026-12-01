@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NOMINATIM, OVERPASS_ENDPOINTS } from './config';
+import { NOMINATIM, OSM_DATA_URL, OVERPASS_ENDPOINTS } from './config';
+import { distanceM } from './geo';
 import type { HalalDetails, LatLon, Place, PlaceKind } from './types';
 
 type OsmElement = {
@@ -79,7 +80,63 @@ const FOOD_SHOP = 'butcher|supermarket|convenience|deli|bakery|greengrocer|confe
 
 const around = (c: LatLon, r: number) => `(around:${r},${c.lat.toFixed(3)},${c.lon.toFixed(3)})`;
 
+type TileIndex = { generatedAt: string; food: { tiles: string[] }; mosques: { tiles: string[] } };
+let indexPromise: Promise<TileIndex | null> | null = null;
+
+function tileIndex() {
+  indexPromise ??= fetch(`${OSM_DATA_URL}/index.json`)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  return indexPromise;
+}
+
+const tileCache = new Map<string, Promise<OsmElement[]>>();
+
+/** Fast path: read the 1°×1° tiles covering the search circle. Returns null if no tiles are published. */
+async function fromTiles(kind: 'food' | 'mosques', center: LatLon, radiusM: number): Promise<Place[] | null> {
+  const index = await tileIndex();
+  if (!index) return null;
+  const have = new Set(index[kind].tiles);
+  const dLat = radiusM / 111_320;
+  const dLon = radiusM / (111_320 * Math.max(0.05, Math.cos((center.lat * Math.PI) / 180)));
+  const keys: string[] = [];
+  for (let la = Math.floor(center.lat - dLat); la <= Math.floor(center.lat + dLat); la++)
+    for (let lo = Math.floor(center.lon - dLon); lo <= Math.floor(center.lon + dLon); lo++) {
+      const k = `${la}_${((lo + 540) % 360) - 180}`;
+      if (have.has(k)) keys.push(k);
+    }
+  const lists = await Promise.all(
+    keys.map((k) => {
+      const id = `${kind}/${k}`;
+      if (!tileCache.has(id)) {
+        tileCache.set(
+          id,
+          fetch(`${OSM_DATA_URL}/${id}.json?v=${encodeURIComponent(index.generatedAt)}`)
+            .then((r) => (r.ok ? r.json() : []))
+            .then((rows: [OsmElement['type'], number, number, number, Record<string, string>][]) =>
+              rows.map(([type, id, lat, lon, tags]) => ({ type, id, lat, lon, tags })),
+            )
+            .catch(() => {
+              tileCache.delete(id);
+              return [];
+            }),
+        );
+      }
+      return tileCache.get(id)!;
+    }),
+  );
+  return dedupe(
+    lists
+      .flat()
+      .filter((el) => distanceM(center, { lat: el.lat!, lon: el.lon! }) <= radiusM)
+      .map(toPlace)
+      .filter(Boolean) as Place[],
+  );
+}
+
 export async function fetchHalalFood(center: LatLon, radiusM: number): Promise<Place[]> {
+  const fast = await fromTiles('food', center, radiusM);
+  if (fast) return fast;
   const a = around(center, radiusM);
   const q = `[out:json][timeout:25];
 (
@@ -93,6 +150,8 @@ out center tags 300;`;
 }
 
 export async function fetchMosques(center: LatLon, radiusM: number): Promise<Place[]> {
+  const fast = await fromTiles('mosques', center, radiusM);
+  if (fast) return fast;
   const a = around(center, radiusM);
   const q = `[out:json][timeout:25];
 (
@@ -170,6 +229,17 @@ function toPlace(el: OsmElement): Place | null {
     details,
     sources: isFood
       ? [
+          ...(certifier
+            ? [
+                {
+                  id: `osmcert-${el.type}-${el.id}`,
+                  type: 'certifier' as const,
+                  certifier,
+                  note: 'Certifier recorded on OpenStreetMap by a mapper. Check the certificate on site.',
+                  createdAt: new Date(0).toISOString(),
+                },
+              ]
+            : []),
           {
             id: `import-${el.type}-${el.id}`,
             type: 'import',

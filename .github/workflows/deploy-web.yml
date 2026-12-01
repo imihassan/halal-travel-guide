@@ -33,6 +33,13 @@ jobs:
           EXPO_PUBLIC_TILE_URL: ${{ vars.EXPO_PUBLIC_TILE_URL }}
       # GitHub Pages serves 404.html for unknown paths, which lets links like /place/... open the app.
       - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
+      # Pre-downloaded OpenStreetMap data (see update-map-data.yml), if it exists yet.
+      - name: Add map data
+        run: |
+          if git ls-remote --exit-code origin osm-data >/dev/null; then
+            git fetch --depth 1 origin osm-data
+            mkdir -p dist/osm && git --work-tree=dist/osm checkout FETCH_HEAD -- .
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

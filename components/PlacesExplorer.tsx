@@ -19,12 +19,15 @@ export default function PlacesExplorer({
   kind,
   filters,
   empty,
+  filterHint,
   header,
   markerColor,
 }: {
   kind: 'food' | 'mosques';
   filters: Filter[];
   empty: string;
+  /** Shown when filters hide every place, to explain where that information comes from. */
+  filterHint?: string;
   header?: ReactNode;
   markerColor?: (p: PlaceWithDistance) => string;
 }) {
@@ -41,6 +44,10 @@ export default function PlacesExplorer({
   const shown = useMemo(
     () => places.filter((p) => active.every((id) => filters.find((f) => f.id === id)?.test(p) ?? true)),
     [places, active, filters],
+  );
+  const counts = useMemo(
+    () => Object.fromEntries(filters.map((f) => [f.id, places.filter(f.test).length])),
+    [places, filters],
   );
   const markers = useMemo(
     () =>
@@ -64,7 +71,12 @@ export default function PlacesExplorer({
       {header}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {filters.map((f) => (
-          <Chip key={f.id} label={f.label} active={active.includes(f.id)} onPress={() => toggle(f.id)} />
+          <Chip
+            key={f.id}
+            label={loading ? f.label : `${f.label} (${counts[f.id] ?? 0})`}
+            active={active.includes(f.id)}
+            onPress={() => toggle(f.id)}
+          />
         ))}
       </ScrollView>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -95,7 +107,23 @@ export default function PlacesExplorer({
       keyExtractor={(p) => p.key}
       contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 10, paddingBottom: 96 }}
       refreshControl={<RefreshControl refreshing={loading && places.length > 0} onRefresh={reload} />}
-      ListEmptyComponent={loading ? <Loading label="Finding places nearby… the first search in an area can take up to 20 seconds." /> : <Notice>{empty}</Notice>}
+      ListEmptyComponent={
+        loading ? (
+          <Loading label="Finding places nearby…" />
+        ) : active.length && places.length ? (
+          <View style={{ gap: 10 }}>
+            <Notice>
+              None of the {places.length} places here match {active.map((id) => filters.find((f) => f.id === id)?.label).join(' + ')} yet.
+              {filterHint ? ` ${filterHint}` : ''}
+            </Notice>
+            <Pressable onPress={() => setActive([])} hitSlop={8}>
+              <T color={t.tint} weight="600">Clear filters</T>
+            </Pressable>
+          </View>
+        ) : (
+          <Notice>{empty}</Notice>
+        )
+      }
       renderItem={({ item }) => (
         <PlaceRow place={item} selected={wide && item.key === selected} onPress={() => (wide ? setSelected(item.key) : open(item))} />
       )}

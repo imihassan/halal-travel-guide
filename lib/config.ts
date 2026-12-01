@@ -28,3 +28,6 @@ export const NOMINATIM = 'https://nominatim.openstreetmap.org';
  * MapTiler, Stadia Maps or Thunderforest. Put that provider's URL here.
  */
 export const TILE_URL = process.env.EXPO_PUBLIC_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+/** Pre-downloaded OpenStreetMap tiles published with the website (scripts/build-osm-data.mjs). */
+export const OSM_DATA_URL = process.env.EXPO_PUBLIC_OSM_DATA_URL || 'https://imihassan.github.io/halal-travel-guide/osm';
